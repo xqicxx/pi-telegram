@@ -55,6 +55,43 @@ export function getCanonicalModelId(model) {
 export function isThinkingLevel(value) {
     return THINKING_LEVELS.includes(value);
 }
+/**
+ * Telegram-owned height badges for the thinking levels.
+ *
+ * One short glyph per level lets a chooser or status row say "how high is this"
+ * in a single character, which keeps three-level grids legible on a phone.
+ * Authored level names stay canonical; the glyph is presentation only.
+ */
+export const THINKING_LEVEL_BADGES = {
+    off: "▁",
+    minimal: "▂",
+    low: "▃",
+    medium: "▄",
+    high: "▅",
+    xhigh: "▆",
+    max: "█",
+};
+/** Render one authored thinking level as `badge level`, e.g. `▄ medium`. */
+export function formatThinkingLevelLabel(level) {
+    return `${THINKING_LEVEL_BADGES[level]} ${level}`;
+}
+/**
+ * Render a model as Telegram should show it.
+ *
+ * The canonical id keeps `provider/id` for routing, callbacks and logs; the
+ * display form drops the provider only when the model id already starts with
+ * that same namespace, so `openai/gpt-5` and `deepseek/deepseek-v4` stay one
+ * readable token instead of repeating themselves.
+ */
+export function formatModelDisplayId(model) {
+    const provider = model.provider.trim().toLowerCase();
+    const id = model.id.trim();
+    if (!provider)
+        return id;
+    if (!id.toLowerCase().startsWith(`${provider}/`))
+        return id;
+    return id.slice(provider.length + 1);
+}
 export function parseTelegramScopedModelPatternList(value) {
     return value
         .split(",")

@@ -3,7 +3,10 @@
  * Covers runtime diagnostics lines and recent-event redaction/ring-buffer behavior
  */
 
-import { splitTelegramStatusCard } from "../lib/status.ts";
+import {
+  formatTelegramContextLoadBadge,
+  splitTelegramStatusCard,
+} from "../lib/status.ts";
 import { buildTelegramStatusMenuRenderPayload } from "../lib/menu-status.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -1971,17 +1974,48 @@ test("status card splits into a preface and real table rows", () => {
   assert.doesNotMatch(split.prelude, /<b>|<code>/);
   assert.equal(splitTelegramStatusCard("<b>no rows here</b>"), undefined);
 
+  // Folded telemetry stays reachable but never inflates the summary table.
+  assert.deepEqual(
+    split.detailRows.map((row) => row.label),
+    ["Tokens", "Cache"],
+  );
+
   const payload = buildTelegramStatusMenuRenderPayload(card, undefined, "high");
   const table = payload.blocks?.find((block) => block.type === "table") as
     | { type: "table"; cells: Array<Array<{ text: string; is_header?: true }>> }
     | undefined;
   assert.ok(table, "card with rows must carry a table block");
-  assert.equal(table.cells.length, 4);
+  assert.equal(table.cells.length, 2);
   assert.deepEqual(table.cells[0], [{ text: "Status" }, { text: "idle" }]);
+  assert.deepEqual(table.cells[1], [{ text: "Context" }, { text: "23%" }]);
   assert.ok(
     table.cells.every((row) =>
       row.every((cell) => cell.is_header === undefined),
     ),
     "a key/value card must not style its first row as a header",
   );
+  const details = payload.blocks?.find((block) => block.type === "details") as
+    | { type: "details"; summary: string; blocks: Array<{ type: string }> }
+    | undefined;
+  assert.ok(details, "folded telemetry must stay available in a details block");
+  assert.equal(details.blocks[0]?.type, "table");
+  // A one-line summary still renders as a table rather than losing its rows.
+  const inline = splitTelegramStatusCard("<b>Status:</b> <code>idle</code>");
+  assert.deepEqual(inline?.rows, [{ label: "Status", value: "idle" }]);
+  assert.deepEqual(inline?.detailRows, []);
+  assert.equal(
+    splitTelegramStatusCard(
+      "<b>Status:</b> <code>idle</code>\n<blockquote expandable><b>Tokens:</b> <code>↑1</code></blockquote>",
+    )
+      ?.detailRows.length,
+    1,
+  );
+});
+
+test("Context load reads as green, amber, then red", () => {
+  assert.equal(formatTelegramContextLoadBadge(0), "🟢");
+  assert.equal(formatTelegramContextLoadBadge(59.9), "🟢");
+  assert.equal(formatTelegramContextLoadBadge(60), "🟡");
+  assert.equal(formatTelegramContextLoadBadge(84.9), "🟡");
+  assert.equal(formatTelegramContextLoadBadge(85), "🔴");
 });

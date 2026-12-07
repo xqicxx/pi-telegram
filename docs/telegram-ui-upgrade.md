@@ -10,13 +10,21 @@ Source of ideas: Bot API changelog Dec 2025 → Aug 2026 (Bot API 10.3) plus pee
 | --- | --- | --- |
 | Ephemeral messages (per-user, editable, `replace_callback_query_message`) | Bot API 10.0/10.3, `EphemeralMessageParameters` | **0 references** |
 | Draft `can_stop`, `keep_on_stop`, `MessageGenerationStopped` update | Bot API 10.3 | **0 references** |
-| `force_reply` on inline/reply keyboard | Bot API 10.3 | **0 references** |
+| `force_reply` on inline/reply keyboard | Bot API 10.3 | **used** by the `/name` dialog and the rename reset chooser |
 | Native `disabled` inline buttons | Bot API 10.3 | declared in `lib/keyboard.ts`, unused by features |
-| Rich blocks: `Table` (+`is_compact`), `Details`, `ExpandableBlockQuotation`, `Thinking`, `Divider`, `SectionHeading`, `Preformatted`, `RichBlockDocument`, blocks with buttons | Bot API 10.0–10.3 | only `markdown` rich messages used |
+| Rich blocks: `Table` (+`is_compact`), `Details`, `ExpandableBlockQuotation`, `Thinking`, `Divider`, `SectionHeading`, `Preformatted`, `RichBlockDocument`, blocks with buttons | Bot API 10.0–10.3 | **used** for the status card (summary table + collapsed `Usage` details) and the queue map table; `Thinking` blocks used by activity |
 | Private-chat topics | Dec 2025 / Feb 2026 | Threaded Mode uses message threads/instances instead |
 | Button `icon_custom_emoji_id` | Feb 2026 | styles only |
 
 Used already: `sendRichMessage` (53 refs), `sendMessageDraft`/`sendRichMessageDraft` (17 refs), button `style`.
+
+## Shipped in this pass
+
+- `force_reply` on the `/name` dialog, so asking for a name opens the reply box instead of waiting for a tap.
+- Status card as Rich blocks: a bordered, striped, compact summary table plus a collapsed `📈 Usage` details section for token/cache/cost telemetry.
+- Queue map: the queue's own table screen (`queue:map`), with a plain HTML fallback for transports without rich rendering.
+- Readability markers: collapsed model ids, thinking height badges, context load colours, and human-scale cost.
+- Status opens while Pi is busy; only mutating actions keep the busy gate.
 
 ## 2. What peers do better (and what we borrow)
 

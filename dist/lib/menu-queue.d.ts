@@ -4,11 +4,22 @@
  * Owns queue-menu rendering, queue item callbacks, and queue-menu runtime adapters while core queue mechanics stay in queue
  */
 import type { TelegramInlineKeyboardMarkup } from "./keyboard.ts";
+import { type TelegramInputRichBlock } from "./rich-blocks.ts";
 import { type TelegramMenuMessageRuntimeDeps, type TelegramModelMenuState } from "./menu-model.ts";
 import type { MenuModel } from "./model.ts";
 import * as Queue from "./queue.ts";
 import type { TelegramApiCallOptions } from "./telegram-api.ts";
 type TelegramQueueMenuReplyMarkup = TelegramInlineKeyboardMarkup;
+/**
+ * Optional rich payload for a queue-screen edit.
+ *
+ * The text and keyboard stay authoritative for HTML-capable transports; a
+ * transport that can render Rich blocks may pass `blocks` through to draw the
+ * same screen as a table.
+ */
+interface TelegramRichMenuUpdateOptions {
+    blocks?: readonly TelegramInputRichBlock[];
+}
 interface TelegramQueueMenuCallbackQuery {
     id: string;
     data?: string;
@@ -27,7 +38,7 @@ export declare function createTelegramQueueMenuRuntime<Context, TModel extends M
     telegramQueueStore: Queue.TelegramQueueStateStore<Context>;
     queueMutationRuntime: Queue.TelegramQueueMutationController<Context>;
     sendInteractiveMessage: TelegramMenuMessageRuntimeDeps["sendInteractiveMessage"];
-    editInteractiveMessage: (chatId: number, messageId: number, text: string, mode: "html", replyMarkup: TelegramQueueMenuReplyMarkup) => Promise<void>;
+    editInteractiveMessage: (chatId: number, messageId: number, text: string, mode: "html", replyMarkup: TelegramQueueMenuReplyMarkup, options?: TelegramRichMenuUpdateOptions) => Promise<void>;
     answerCallbackQuery: (callbackQueryId: string, text?: string) => Promise<void>;
     getModelMenuState: (chatId: number, ctx: Context, threadId?: number) => Promise<TelegramModelMenuState<TModel>>;
     getStoredModelMenuState: (messageId: number | undefined, chatId?: number) => TelegramModelMenuState<TModel> | undefined;

@@ -9532,9 +9532,11 @@ export function createTelegramInboundRouteRuntime<
                 binding.target.threadId === target.threadId &&
                 typeof binding.manualThreadName === "string",
             ) ?? false;
+        // The dialog asks for a reply, so it opens the reply box directly
+        // instead of relying on the operator to tap the message first.
         const instructions = hasManualName
-          ? "<b>🏷️ Send a new Thread name using printable ASCII, reset to automatic, or cancel.</b>"
-          : "<b>🏷️ Send a Thread name using printable ASCII, or cancel.</b>";
+          ? "<b>🏷️ Rename this Thread:</b>\nSend a new name using printable ASCII, reset to automatic, or cancel.\n<i>Names stay short enough for the tab bar.</i>"
+          : "<b>🏷️ Rename this Thread:</b>\nSend a name using printable ASCII, or cancel.\n<i>Names stay short enough for the tab bar.</i>";
         const buttons = hasManualName
           ? [
               {
@@ -9550,7 +9552,10 @@ export function createTelegramInboundRouteRuntime<
           target.chatId,
           instructions,
           "html",
-          { inline_keyboard: buttons.map((button) => [button]) },
+          {
+            inline_keyboard: buttons.map((button) => [button]),
+            force_reply: true,
+          },
           {
             target: { ...target },
             ...(assertAuthority ? { assertAuthority } : {}),

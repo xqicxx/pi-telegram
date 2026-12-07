@@ -5059,7 +5059,7 @@ test("Routing consumes the exact-target name dialog without agent dispatch", asy
       },
     });
     await routeRuntime.handleUpdate(unboundTopicUpdate("/name"), { cwd: "/repo" });
-    assert.equal(events.some((event) => event.includes("Send a Thread name using printable ASCII")), true);
+    assert.equal(events.some((event) => event.includes("Send a name using printable ASCII")), true);
     assert.equal(events.some((event) => event.includes("Enter name")), false);
     assert.equal(events.some((event) => event.includes("Reset to automatic")), false);
     await routeRuntime.handleUpdate(unboundTopicUpdate("Navigator"), { cwd: "/repo" });

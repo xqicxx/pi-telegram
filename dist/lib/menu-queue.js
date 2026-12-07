@@ -3,6 +3,7 @@
  * Zones: telegram ui, queue controls, menu composition
  * Owns queue-menu rendering, queue item callbacks, and queue-menu runtime adapters while core queue mechanics stay in queue
  */
+import { buildTelegramParagraphBlock, buildTelegramTableBlock, } from "./rich-blocks.js";
 import { createTelegramMenuDelivery, } from "./menu-model.js";
 const QUEUE_ITEM_PROMPT_HTML_LIMIT = 3600;
 const QUEUE_ITEM_PROMPT_TRUNCATION_SUFFIX = "\n… [truncated]";
@@ -82,6 +83,59 @@ function buildTelegramQueueMenuReplyMarkup(items, emptyRefreshIndex = 0) {
     });
     return { inline_keyboard: [backRow, refreshRow, ...rows] };
 }
+/**
+ * The list screen's keyboard: one row per turn plus the map entry.
+ *
+ * The map action sits below the rows it summarises, matching the Back/Refresh
+ * controls above them, and disappears with them when the queue is empty.
+ */
+function buildTelegramQueueListReplyMarkup(items, emptyRefreshIndex = 0) {
+    const markup = buildTelegramQueueMenuReplyMarkup(items, emptyRefreshIndex);
+    if (items.length === 0)
+        return markup;
+    return {
+        inline_keyboard: [
+            ...markup.inline_keyboard,
+            [{ text: "👁 Queue map", callback_data: "queue:map" }],
+        ],
+    };
+}
+/** Render the queue as a compact table: position, lane, state, preview. */
+function buildTelegramQueueMapBlocks(items) {
+    if (items.length === 0)
+        return undefined;
+    const rows = items.map((item) => {
+        const position = item.reactionSuppressionEmoji
+            ? formatSkippedTelegramQueuePosition(item.queuePosition)
+            : String(item.queuePosition);
+        const lane = item.isPriority ? `⚡ ${item.priorityEmoji ?? ""}`.trim() : "·";
+        const state = item.isGuest
+            ? "guest"
+            : item.reactionSuppressionEmoji
+                ? `${item.reactionSuppressionEmoji} skip`
+                : item.hasAttachments
+                    ? "📎"
+                    : "keep";
+        const preview = truncateQueueMapPreview(item.statusSummary);
+        return [position, lane, state, preview];
+    });
+    const table = buildTelegramTableBlock({
+        rows: [["#", "Lane", "State", "Turn"], ...rows],
+        header: true,
+        striped: true,
+        compact: true,
+    });
+    return [
+        buildTelegramParagraphBlock(`<b>👁 Queue map</b> — ${items.length === 1 ? "1 turn" : `${items.length} turns`} waiting.`),
+        table,
+    ];
+}
+function truncateQueueMapPreview(text, maxLength = 32) {
+    const single = text.replace(/\s+/gu, " ").trim();
+    return single.length <= maxLength
+        ? single
+        : `${single.slice(0, maxLength - 1)}…`;
+}
 function findTelegramQueueItem(items, chatId, replyToMessageId) {
     return items.find((item) => {
         return item.chatId === chatId && item.replyToMessageId === replyToMessageId;
@@ -124,8 +178,45 @@ function getTelegramQueueMenuItemText(item) {
         ? `<s>${item.queuePosition}</s>.`
         : `<b>${item.queuePosition}.</b>`;
     const heading = `${position}${badge}`;
-    const preview = `<pre>${escapeTelegramQueueMenuHtmlPreview(item.promptText)}</pre>`;
-    return `${heading}\n${preview}`;
+    const preview = formatTelegramQueueItemPreview(item.promptText);
+    const note = formatTelegramQueueItemNote(item);
+    return note ? `${heading}\n${preview}\n${note}` : `${heading}\n${preview}`;
+}
+/**
+ * Long prompts collapse so the Keep/Skip selectors stay one tap away.
+ *
+ * A queued turn can carry thousands of characters; rendering all of it pushes
+ * the controls below the fold on every phone. Short prompts keep their plain
+ * preformatted body, which is what the operator usually wants to read.
+ */
+const QUEUE_ITEM_PREVIEW_COLLAPSE_CHARS = 600;
+function formatTelegramQueueItemPreview(promptText) {
+    const preview = `<pre>${escapeTelegramQueueMenuHtmlPreview(promptText)}</pre>`;
+    return Array.from(promptText).length > QUEUE_ITEM_PREVIEW_COLLAPSE_CHARS
+        ? `<blockquote expandable>${preview}</blockquote>`
+        : preview;
+}
+/**
+ * One line that says what the selected selectors will actually do at dispatch.
+ *
+ * The Keep/Skip and Priority/Normal rows above it show state; this note states
+ * the consequence, so the operator does not have to hold the lane rules in
+ * their head while choosing.
+ */
+function formatTelegramQueueItemNote(item) {
+    const notes = [];
+    if (item.reactionSuppressionEmoji) {
+        notes.push("⏭ Skipped — dropped when its turn comes.");
+    }
+    else if (item.isPriority) {
+        notes.push("⚡ Priority — runs before Normal work.");
+    }
+    else if (item.hasAttachments) {
+        notes.push("📎 Carries attachments.");
+    }
+    if (item.isGuest)
+        notes.push("🌎 Guest reply.");
+    return notes.length > 0 ? `<i>${notes.join(" ")}</i>` : undefined;
 }
 function buildTelegramGuestQueueItemSubmenuReplyMarkup(queueOrder) {
     return {
@@ -171,6 +262,17 @@ async function handleTelegramQueueMenuCallback(callbackQueryId, data, replyChatI
     if (!data.startsWith("queue:"))
         return false;
     if (data === "queue:noop") {
+        await deps.answerCallbackQuery(callbackQueryId);
+        return true;
+    }
+    if (data === "queue:map") {
+        const items = deps.getQueuedItems();
+        const blocks = buildTelegramQueueMapBlocks(items);
+        if (!blocks) {
+            await deps.answerCallbackQuery(callbackQueryId, "Queue is empty");
+            return true;
+        }
+        await deps.updateQueueMessage(replyChatId, replyMessageId, getTelegramQueueMapText(items), { inline_keyboard: [[{ text: "⬆️ Back", callback_data: "queue:list" }]] }, { blocks });
         await deps.answerCallbackQuery(callbackQueryId);
         return true;
     }
@@ -220,16 +322,44 @@ async function handleTelegramQueueMenuCallback(callbackQueryId, data, replyChatI
     }
     return false;
 }
+/**
+ * A queue header should say how much is waiting and whether anything is urgent
+ * before the operator taps a single row.
+ */
+function formatTelegramQueueMenuHeading(items) {
+    const priority = items.filter((item) => item.isPriority).length;
+    const skipped = items.filter((item) => item.reactionSuppressionEmoji !== undefined).length;
+    const runnable = items.length - skipped;
+    const count = items.length === 1 ? "1 turn" : `${items.length} turns`;
+    const parts = [`<b>⏳ Queue:</b> ${count}`];
+    if (priority > 0)
+        parts.push(`⚡ ${priority}`);
+    if (runnable === 0)
+        parts.push("nothing will run");
+    return parts.join(" · ");
+}
+/** Plain fallback for the queue map, mirroring the rich table row by row. */
+function getTelegramQueueMapText(items) {
+    const lines = [formatTelegramQueueMenuHeading(items), ""];
+    for (const item of items) {
+        const lane = item.isPriority ? item.priorityEmoji ?? "⚡" : "·";
+        const position = item.reactionSuppressionEmoji
+            ? `<s>${item.queuePosition}</s>.`
+            : `<b>${item.queuePosition}.</b>`;
+        lines.push(`${position} ${lane} ${escapeTelegramQueueMenuHtml(truncateQueueMapPreview(item.statusSummary))}`);
+    }
+    return lines.join("\n");
+}
 function getTelegramQueueMenuListText(items, emptyRefreshIndex) {
     if (items.length > 0)
-        return "<b>⏳ Queue:</b>";
+        return formatTelegramQueueMenuHeading(items);
     if (emptyRefreshIndex === undefined)
         return "<b>⌛ Queue is empty</b>";
     return EMPTY_QUEUE_REFRESH_TITLES[emptyRefreshIndex % EMPTY_QUEUE_REFRESH_TITLES.length];
 }
 async function updateTelegramQueueMenuList(callbackQueryId, replyChatId, replyMessageId, deps, notice, emptyRefreshIndex) {
     const items = deps.getQueuedItems();
-    await deps.updateQueueMessage(replyChatId, replyMessageId, getTelegramQueueMenuListText(items, emptyRefreshIndex), buildTelegramQueueMenuReplyMarkup(items, emptyRefreshIndex));
+    await deps.updateQueueMessage(replyChatId, replyMessageId, getTelegramQueueMenuListText(items, emptyRefreshIndex), buildTelegramQueueListReplyMarkup(items, emptyRefreshIndex));
     await deps.answerCallbackQuery(callbackQueryId, notice);
 }
 async function refreshStaleTelegramQueueMenuItem(callbackQueryId, replyChatId, replyMessageId, deps) {
@@ -321,7 +451,7 @@ function createOpenQueueMenu(deps) {
         const state = await deps.getModelMenuState(chatId, ctx);
         const menuItems = toTelegramQueueMenuItems(deps.getQueuedItems());
         const text = getTelegramQueueMenuListText(menuItems);
-        const messageId = await deps.sendInteractiveMessage(chatId, replyToMessageId, text, buildTelegramQueueMenuReplyMarkup(menuItems));
+        const messageId = await deps.sendInteractiveMessage(chatId, replyToMessageId, text, buildTelegramQueueListReplyMarkup(menuItems));
         if (messageId === undefined)
             return;
         state.messageId = messageId;
@@ -343,7 +473,7 @@ function createQueueMenuCallbackHandler(deps) {
                 return true;
             }
             const menuItems = toTelegramQueueMenuItems(deps.telegramQueueStore.getQueuedItems());
-            await deps.editInteractiveMessage(chatId, messageId, getTelegramQueueMenuListText(menuItems), buildTelegramQueueMenuReplyMarkup(menuItems));
+            await deps.editInteractiveMessage(chatId, messageId, getTelegramQueueMenuListText(menuItems), buildTelegramQueueListReplyMarkup(menuItems));
             state.mode = "queue";
             await deps.answerCallbackQuery(query.id);
             return true;
@@ -453,8 +583,8 @@ function createQueueMenuSendMessageAdapter(sendInteractiveMessage) {
     };
 }
 function createQueueMenuEditMessageAdapter(editInteractiveMessage) {
-    return (chatId, messageId, text, replyMarkup) => {
-        return editInteractiveMessage(chatId, messageId, text, "html", replyMarkup).then(() => {
+    return (chatId, messageId, text, replyMarkup, options) => {
+        return editInteractiveMessage(chatId, messageId, text, "html", replyMarkup, options).then(() => {
             return undefined;
         });
     };

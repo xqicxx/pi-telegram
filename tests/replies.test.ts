@@ -1659,3 +1659,33 @@ test("Interactive rich-block sends keep the inline keyboard", async () => {
   assert.equal(richBodies.length, 1);
   assert.deepEqual(richBodies[0]!.reply_markup, markup);
 });
+
+test("An unconvertible rich edit republishes the card instead of dying", async () => {
+  const edits: Array<Record<string, unknown>> = [];
+  const sent: string[] = [];
+  const runtime = createTelegramRenderedMessageDeliveryRuntime({
+    renderTelegramMessage: (text) => [{ text: `html:${text}` }],
+    sendMessage: async (_body) => {
+      sent.push("send");
+      return { message_id: 5 };
+    },
+    editMessage: async (body) => {
+      edits.push(body);
+      throw Object.assign(new Error("message can't be edited"), {
+        status: 400,
+      });
+    },
+    sendRichMessage: async () => ({ message_id: 6 }),
+  });
+  const markup = {
+    inline_keyboard: [[{ text: "👁 Queue map", callback_data: "queue:map" }]],
+  };
+  await runtime.editInteractiveMessage(7, 99, "map", "html", markup, {
+    target: { chatId: 7, threadId: 41 },
+    blocks: [{ type: "paragraph", text: "map" }],
+  });
+  // The failed rich edit still went to the right Thread...
+  assert.equal(edits[0]?.message_thread_id, 41);
+  // ...and the operator gets a live card instead of an expired one.
+  assert.deepEqual(sent, ["send"]);
+});

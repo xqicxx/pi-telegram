@@ -19,6 +19,8 @@ import {
   createTelegramModelSwitchContinuationTurnBuilder,
   createTelegramModelSwitchController,
   createTelegramModelSwitchControllerRuntime,
+  formatModelDisplayId,
+  formatThinkingLevelLabel,
   getCanonicalModelId,
   isThinkingLevel,
   type MenuModel,
@@ -149,6 +151,20 @@ test("Model helpers match models, detect thinking levels, and expose constants",
   assert.equal(getCanonicalModelId(createModelTestModel()), "openai/gpt-5");
   assert.equal(isThinkingLevel("high"), true);
   assert.equal(isThinkingLevel("impossible"), false);
+  // Display collapses a provider id that already repeats its namespace, and
+  // leaves every other id untouched so two providers stay distinguishable.
+  assert.equal(formatModelDisplayId(createModelTestModel()), "gpt-5");
+  assert.equal(
+    formatModelDisplayId({ provider: "deepseek", id: "deepseek-v4-flash" }),
+    "deepseek-v4-flash",
+    "a shared prefix that is not a namespace is not stripped",
+  );
+  assert.equal(
+    formatModelDisplayId({ provider: "openai", id: "anthropic/claude-3" }),
+    "anthropic/claude-3",
+  );
+  assert.equal(formatThinkingLevelLabel("off"), "▁ off");
+  assert.equal(formatThinkingLevelLabel("max"), "█ max");
 });
 
 test("Model helpers parse scoped model pattern lists and CLI flags", () => {

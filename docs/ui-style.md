@@ -37,7 +37,10 @@ Use emoji as stable semantic markers, not decoration. Emoji carry transportable 
 | `🔬` | Activity / technical detail | Activity settings row and detail card | Chooses quiet, thinking, tools, or verbose bridge activity; not a generic diagnostics marker. |
 | `🧠` | Model thinking controls | Thinking menus and status rows | Thinking activity quotes omit this icon and their header entirely to minimize chat height. |
 | `📎` | Attachment | Attachment summaries, queue rows for attachment-only turns | Not for thread binding. |
-| `👁` | Read-only inspection | State/detail viewers and inspection entrypoints | Opens evidence without mutating the inspected object; do not use for edit or refresh actions. |
+| `👁` | Read-only inspection | State/detail viewers and inspection entrypoints | Opens evidence without mutating the inspected object; do not use for edit or refresh actions. The queue map is its canonical queue surface. |
+| `📈` | Folded usage telemetry | Status card's collapsed `Usage` details | Token, cache and cost numbers that stay one tap away instead of widening the summary table. |
+| `⏭` | Deferred removal / skip consequence | Queue item consequence note | Explains that a skipped turn is dropped when its turn comes; the selector buttons keep `🔴 Skip`. |
+| `▁`–`█` | Thinking height scale | Thinking chooser and status Thinking row | Block-height glyphs, one per level, ascending from `off` to `max`; the current level keeps `🟢`.
 
 ### Command And Control Actions
 
@@ -109,6 +112,31 @@ The menu may clear internal Skip but cannot remove a reaction created by the use
 Some emoji are intentionally local examples or decorative variants, not global semantics. Empty-queue rotating messages (`🫙`, `🍃`, `🕳`, `🦗`, `🌙`, `🧘`, `🪐`, `🧺`, `🔭`, `🫧`, `🛸`) are copy flavor only and must not become controls. The Guest Mode placeholder frames (`🌎`, `🌍`, `🌏` stepping every second with dots growing once every two seconds) are the same kind of decorative copy: they complete whole 6-frame cycles over at least a ~20 s rotation while a guest answer is pending and then hold the cycle's final frame (a 26 s safety bound caps slow streams), never become controls, and must not carry another meaning. Example extension icons such as `🧪`, `🔧`, and `🗂` are documentation fixtures for companion extensions, not built-in pi-telegram meanings.
 
 Thread UI rule: thread lifecycle and status copy starts with `🧵`. Route choosers lead with their action instead: `🚦` asks for the routing decision at the root, the `🔀`/`🔁` submenu headings name the chosen action, and the concrete thread target buttons beneath them carry `🧵`, so the same marker always means "a thread".
+
+## Readability Helpers
+
+These are content-level markers, not new control grammars.
+
+- **Model labels.** Buttons, status rows and detail cards show the collapsed display id. A model whose id already starts with its provider (`deepseek/deepseek-v4`, `openai/gpt-5`) drops the repeated prefix; the canonical `provider/id` stays available in the model detail card under `Via:` and always remains the callback and log identity.
+- **Thinking height badges.** Thinking choosers label every inactive level with its height glyph (`▁ off`, `▂ minimal`, `▃ low`, `▄ medium`, `▅ high`, `▆ xhigh`, `█ max`) and keep `🟢` for the current one. The scale lets a three-row grid read as ascending without re-parsing every label.
+- **Context load.** The status card prefixes the context value with a load colour: `🟢` below 60%, `🟡` from 60% to 84%, `🔴` from 85%. The colour reflects pressure on the next turn only.
+- **Money precision.** Cost drops fake precision: cents below one dollar, cents below a thousand, whole dollars above that, and `(subscription)` when the model is billed through a subscription.
+
+## Read-Only Cards During Work
+
+A card that only reports state stays available while Pi is working. Status is the surface an operator opens to decide `/abort`, `/next` or `/stop`, so it opens during a running turn as well as when idle. Actions that mutate the active run (model switch, thinking switch) keep their own idle gate and a busy notice.
+
+## Help Card
+
+`/start` leads with the bridge identity, then groups commands under `Run` and `Stop`. Prompt templates follow under their own `🧩 Prompt templates` heading. Grouping is the only change to that card: every command keeps its `emoji /command — description` line so Telegram still exposes a native command link.
+
+## Rename Dialog
+
+`/name` without an argument is a question, so its card carries `force_reply` and opens the client's reply box directly. The dialog asks for the name in the heading and states the printable-ASCII constraint in the body; `↩️ Reset to automatic` appears only when a manual name is already set.
+
+## Queue Map
+
+The queue list carries one extra action below its rows: `👁 Queue map`. It renders the same turns as a compact Rich table with `#`, `Lane`, `State` and a one-line `Turn` preview. `Lane` shows the priority emoji for priority turns, `State` shows `keep`, `skip`, `guest` or `📎` for attachment-only turns, and a struck position keeps its skip meaning. The map is inspection only: every mutation still goes through the per-item submenu. Its list heading counts turns and urgent work (`⏳ Queue: 3 turns · ⚡ 1`), and says `nothing will run` when every waiting turn is skipped. Item detail collapses a prompt longer than 600 characters into an expandable quote, so the Keep/Skip selectors stay one tap away.
 
 ## Button Control Hierarchy
 

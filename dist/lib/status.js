@@ -1142,18 +1142,44 @@ function buildCacheSummary(stats) {
     }
     return cacheParts.length > 0 ? cacheParts.join(" ") : undefined;
 }
+/**
+ * Money for humans: cents below $0.01, cents up to $1k, then whole dollars,
+ * because `$2318.027` spent more width on fake precision than on the number.
+ */
+function formatTelegramCost(cost) {
+    if (!Number.isFinite(cost) || cost <= 0)
+        return "$0.00";
+    if (cost < 0.01)
+        return `$${cost.toFixed(3)}`;
+    if (cost < 1000)
+        return `$${cost.toFixed(2)}`;
+    return `$${Math.round(cost).toLocaleString("en-US")}`;
+}
 function buildCostSummary(stats, usesSubscription) {
     if (!stats.totalCost && !usesSubscription)
         return undefined;
-    return `$${stats.totalCost.toFixed(3)}${usesSubscription ? " (sub)" : ""}`;
+    return `${formatTelegramCost(stats.totalCost)}${usesSubscription ? " (subscription)" : ""}`;
+}
+/**
+ * Context load reads as a traffic light before it reads as a number: green is
+ * comfortable, yellow is worth a compaction soon, red means the next turn is
+ * likely to compact for the operator.
+ */
+export function formatTelegramContextLoadBadge(percent) {
+    if (percent >= 85)
+        return "🔴";
+    if (percent >= 60)
+        return "🟡";
+    return "🟢";
 }
 function buildContextSummary(ctx, activeModel) {
     const usage = ctx.getContextUsage();
     if (!usage)
         return "unknown";
     const contextWindow = usage.contextWindow ?? activeModel?.contextWindow ?? 0;
-    const percent = usage.percent === null ? "?" : `${usage.percent.toFixed(1)}%`;
-    return `${percent}/${formatTokens(contextWindow)}`;
+    if (usage.percent === null)
+        return `?/${formatTokens(contextWindow)}`;
+    return `${formatTelegramContextLoadBadge(usage.percent)} ${usage.percent.toFixed(1)}%/${formatTokens(contextWindow)}`;
 }
 function buildStatusSummary(ctx) {
     if (ctx.isCompactionInProgress?.())
@@ -1203,6 +1229,8 @@ function buildStatusHtml(ctx, activeModel, bridgeStatus) {
     }
     return lines.join("\n");
 }
+const TELEGRAM_STATUS_ROW_PATTERN = /^<b>([^<]+):<\/b> <code>(.*)<\/code>$/u;
+const TELEGRAM_BLOCKQUOTE_TAG_PATTERN = /<\/?blockquote[^>]*>/u;
 /**
  * Split a status card into its preface and its label/value rows. Returns
  * undefined when the card carries no rows, so callers keep the HTML card
@@ -1210,21 +1238,36 @@ function buildStatusHtml(ctx, activeModel, bridgeStatus) {
  */
 export function splitTelegramStatusCard(statusHtml) {
     const rows = [];
+    const detailRows = [];
     const prelude = [];
-    const body = statusHtml.replace(/<\/?blockquote[^>]*>/gu, "");
-    for (const line of body.split("\n")) {
-        if (line.trim() === "")
-            continue;
-        const match = line.match(/^<b>([^<]+):<\/b> <code>(.*)<\/code>$/u);
-        if (match) {
-            rows.push({ label: match[1], value: match[2] });
-            continue;
+    let folded = false;
+    for (const line of statusHtml.split("\n")) {
+        // A single line may open or close the expandable quote around its own row.
+        for (const segment of line.split(/(<\/?blockquote[^>]*>)/u)) {
+            if (TELEGRAM_BLOCKQUOTE_TAG_PATTERN.test(segment)) {
+                folded = !segment.startsWith("</");
+                continue;
+            }
+            if (segment.trim() === "")
+                continue;
+            const match = segment.match(TELEGRAM_STATUS_ROW_PATTERN);
+            if (match) {
+                const row = { label: match[1], value: match[2] };
+                rows.push(row);
+                if (folded)
+                    detailRows.push(row);
+                continue;
+            }
+            prelude.push(segment.replace(/<[^>]+>/gu, "").trim());
         }
-        prelude.push(line.replace(/<[^>]+>/gu, "").trim());
     }
     if (rows.length === 0)
         return undefined;
-    return { prelude: prelude.filter((item) => item !== "").join("\n"), rows };
+    return {
+        prelude: prelude.filter((item) => item !== "").join("\n"),
+        rows,
+        detailRows,
+    };
 }
 function escapeHtml(text) {
     return text

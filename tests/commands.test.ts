@@ -2092,7 +2092,7 @@ test("Command helpers build the unified app menu from commands and status", () =
     buildTelegramAppMenuHtml("<b>Status:</b> <code>idle</code>", [
       { command: "review", description: "Review <changes>\nWith details" },
     ]),
-    `${TELEGRAM_APP_MENU_INTRO_HTML}\n\n🧩 /review\n\n<b>Status:</b> <code>idle</code>`,
+    `${TELEGRAM_APP_MENU_INTRO_HTML}\n\n<b>🧩 Prompt templates</b>\n🧩 /review\n\n<b>Status:</b> <code>idle</code>`,
   );
   const dispose = registerTelegramCommand({
     name: "fresh",
@@ -2113,7 +2113,7 @@ test("Command helpers build the unified app menu from commands and status", () =
     buildTelegramAppMenuHtml("<b>Status:</b> <code>idle</code>", [
       { command: "review", description: "Review changes" },
     ]),
-    `${menuWithExtensionCommand}\n\n🧩 /review\n\n<b>Status:</b> <code>idle</code>`,
+    `${menuWithExtensionCommand}\n\n<b>🧩 Prompt templates</b>\n🧩 /review\n\n<b>Status:</b> <code>idle</code>`,
   );
   dispose();
   clearTelegramExtensionCommands();

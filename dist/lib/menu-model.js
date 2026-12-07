@@ -3,7 +3,7 @@
  * Zones: telegram ui, model controls, menu composition
  * Owns model-menu state, scoped model pages, model callback planning, and model-menu message rendering
  */
-import { getCanonicalModelId, modelsMatch, parseTelegramCliScopedModelPatterns, resolveScopedModelPatterns, sortScopedModels, } from "./model.js";
+import { formatModelDisplayId, formatThinkingLevelLabel, getCanonicalModelId, modelsMatch, parseTelegramCliScopedModelPatterns, resolveScopedModelPatterns, sortScopedModels, } from "./model.js";
 import { TelegramApiAuthorityError, } from "./telegram-api.js";
 const TELEGRAM_MODEL_MENU_CACHE_TTL_MS = 5000;
 const TELEGRAM_MODEL_MENU_STATE_TTL_MS = 10 * 60 * 1000;
@@ -98,9 +98,9 @@ export function sendTelegramMenuMessage(state, payload, deps) {
     });
 }
 export function formatScopedModelButtonText(entry, currentModel) {
-    let label = `${modelsMatch(entry.model, currentModel) ? "🟢 " : ""}${entry.model.provider}/${entry.model.id}`;
+    let label = `${modelsMatch(entry.model, currentModel) ? "🟢 " : ""}${formatModelDisplayId(entry.model)}`;
     if (entry.thinkingLevel) {
-        label += ` (${entry.thinkingLevel})`;
+        label += ` (${formatThinkingLevelLabel(entry.thinkingLevel)})`;
     }
     return truncateTelegramButtonLabel(label);
 }
@@ -667,7 +667,15 @@ function buildModelDetailMenuText(state) {
     if (selection.kind !== "selected")
         return MODEL_DETAIL_MENU_TITLE;
     const model = selection.selection.model;
-    return `${MODEL_DETAIL_MENU_TITLE}\n${getCanonicalModelId(model)}`;
+    // The readable id leads; the canonical provider/id stays available because
+    // that is the identifier the operator may need to quote or compare.
+    return `${MODEL_DETAIL_MENU_TITLE} <b>${escapeMenuHtml(formatModelDisplayId(model))}</b>\n<b>Via:</b> <code>${escapeMenuHtml(getCanonicalModelId(model))}</code>`;
+}
+function escapeMenuHtml(text) {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 }
 export function buildModelPageMenuReplyMarkup(state, pageSize) {
     const menuPage = getTelegramModelMenuPage(state, pageSize);

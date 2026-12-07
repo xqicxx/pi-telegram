@@ -40,6 +40,25 @@ export declare function createCurrentModelRuntime<TContext, TModel extends MenuM
 export declare function modelsMatch(a: Pick<MenuModel, "provider" | "id"> | undefined, b: Pick<MenuModel, "provider" | "id"> | undefined): boolean;
 export declare function getCanonicalModelId(model: Pick<MenuModel, "provider" | "id">): string;
 export declare function isThinkingLevel(value: string): value is ThinkingLevel;
+/**
+ * Telegram-owned height badges for the thinking levels.
+ *
+ * One short glyph per level lets a chooser or status row say "how high is this"
+ * in a single character, which keeps three-level grids legible on a phone.
+ * Authored level names stay canonical; the glyph is presentation only.
+ */
+export declare const THINKING_LEVEL_BADGES: Readonly<Record<ThinkingLevel, string>>;
+/** Render one authored thinking level as `badge level`, e.g. `▄ medium`. */
+export declare function formatThinkingLevelLabel(level: ThinkingLevel): string;
+/**
+ * Render a model as Telegram should show it.
+ *
+ * The canonical id keeps `provider/id` for routing, callbacks and logs; the
+ * display form drops the provider only when the model id already starts with
+ * that same namespace, so `openai/gpt-5` and `deepseek/deepseek-v4` stay one
+ * readable token instead of repeating themselves.
+ */
+export declare function formatModelDisplayId(model: Pick<MenuModel, "provider" | "id">): string;
 export declare function parseTelegramScopedModelPatternList(value: string): string[];
 export declare function parseTelegramCliScopedModelPatterns(args: string[]): string[] | undefined;
 export declare function resolveScopedModelPatterns<TModel extends MenuModel = MenuModel>(patterns: string[], availableModels: TModel[]): ScopedTelegramModel<TModel>[];

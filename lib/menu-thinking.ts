@@ -13,6 +13,7 @@ import {
   type TelegramReplyMarkup,
 } from "./menu-model.ts";
 import {
+  formatThinkingLevelLabel,
   isThinkingLevel,
   type MenuModel,
   THINKING_LEVELS,
@@ -106,15 +107,23 @@ export async function handleTelegramThinkingMenuCallbackAction(
 }
 
 export function buildThinkingMenuText(): string {
-  return "<b>🧠 Choose a thinking level:</b>";
+  return [
+    "<b>🧠 Choose a thinking level:</b>",
+    "<i>Higher levels reason longer. ▁ off → █ max.</i>",
+  ].join("\n");
 }
 
 export function buildThinkingMenuReplyMarkup(
   currentThinkingLevel: ThinkingLevel,
 ): TelegramReplyMarkup {
   const rows = [[{ text: "⬆️ Main menu", callback_data: "menu:back" }]];
+  // Height badges let the three-row grid read as an ascending scale, so the
+  // current value is visible without re-reading every label.
   const levelButtons = THINKING_LEVELS.map((level) => ({
-    text: level === currentThinkingLevel ? `🟢 ${level}` : level,
+    text:
+      level === currentThinkingLevel
+        ? `🟢 ${level}`
+        : formatThinkingLevelLabel(level),
     callback_data: `thinking:set:${level}`,
   }));
   rows.push(

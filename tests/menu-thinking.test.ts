@@ -22,22 +22,25 @@ const reasoningModel = {
 };
 
 test("Thinking menu text and reply markup expose all levels with current marker", () => {
-  assert.equal(buildThinkingMenuText(), "<b>🧠 Choose a thinking level:</b>");
+  assert.equal(
+    buildThinkingMenuText(),
+    "<b>🧠 Choose a thinking level:</b>\n<i>Higher levels reason longer. ▁ off → █ max.</i>",
+  );
 
   const markup = buildThinkingMenuReplyMarkup("medium");
   assert.equal(markup.inline_keyboard[0]?.[0]?.text, "⬆️ Main menu");
   assert.equal(markup.inline_keyboard[0]?.[0]?.callback_data, "menu:back");
   assert.deepEqual(markup.inline_keyboard.slice(1), [
-    [{ text: "off", callback_data: "thinking:set:off" }],
+    [{ text: "▁ off", callback_data: "thinking:set:off" }],
     [
-      { text: "minimal", callback_data: "thinking:set:minimal" },
-      { text: "low", callback_data: "thinking:set:low" },
+      { text: "▂ minimal", callback_data: "thinking:set:minimal" },
+      { text: "▃ low", callback_data: "thinking:set:low" },
       { text: "🟢 medium", callback_data: "thinking:set:medium" },
     ],
     [
-      { text: "high", callback_data: "thinking:set:high" },
-      { text: "xhigh", callback_data: "thinking:set:xhigh" },
-      { text: "max", callback_data: "thinking:set:max" },
+      { text: "▅ high", callback_data: "thinking:set:high" },
+      { text: "▆ xhigh", callback_data: "thinking:set:xhigh" },
+      { text: "█ max", callback_data: "thinking:set:max" },
     ],
   ]);
 });

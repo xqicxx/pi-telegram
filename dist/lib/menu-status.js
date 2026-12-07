@@ -3,16 +3,35 @@
  * Zones: telegram ui, status controls, menu composition
  * Owns status-menu payloads, status callback handling, and status-menu message rendering
  */
-import { buildTelegramTableBlock } from "./rich-blocks.js";
+import { buildTelegramDetailsBlock, buildTelegramParagraphBlock, buildTelegramTableBlock, } from "./rich-blocks.js";
 import { splitTelegramStatusCard } from "./status.js";
 import { formatTelegramCommandEmojiPrefix } from "./commands.js";
 import { refuseUnavailableTelegramThinkingControls } from "./menu-thinking.js";
 import { editTelegramMenuMessage, formatStatusButtonLabel, sendTelegramMenuMessage, } from "./menu-model.js";
-import { getCanonicalModelId, } from "./model.js";
+import { formatModelDisplayId, formatThinkingLevelLabel, getCanonicalModelId, } from "./model.js";
 import { getTelegramSectionMainMenuRows, } from "./sections.js";
+/**
+ * Keep model labels short enough for one Telegram button row.
+ *
+ * The canonical provider/id can repeat its own namespace twice
+ * (`openai-codex/gpt-5.6-sol`), which is hard to scan under a status card, so
+ * the status surface renders the collapsed display id while every callback
+ * still carries the canonical identity.
+ */
+function formatStatusModelLabel(activeModel) {
+    if (!activeModel)
+        return undefined;
+    return formatModelDisplayId(activeModel) || getCanonicalModelId(activeModel);
+}
 function isTelegramStatusMenuCallbackAction(data, action) {
     return data === `menu:${action}` || data === `status:${action}`;
 }
+/**
+ * A status card answers "what is happening" and "what can I tap next", which a
+ * running turn needs as much as an idle one. The card is read-only, so it opens
+ * while Pi is busy instead of asking the operator to abort first; only the
+ * callers that would mutate work keep an idle gate.
+ */
 export async function openTelegramStatusMenu(deps) {
     const state = await deps.getModelMenuState();
     const messageId = await deps.sendStatusMenu(state, deps.buildStatusHtml(), deps.getActiveModel(), deps.getThinkingLevel(), deps.getQueueItemCount?.() ?? 0);
@@ -47,14 +66,14 @@ export function buildStatusReplyMarkup(activeModel, currentThinkingLevel, queueI
     const rows = [];
     rows.push([
         {
-            text: formatStatusButtonLabel(`${formatTelegramCommandEmojiPrefix("model")}Model`, activeModel ? getCanonicalModelId(activeModel) : "unknown"),
+            text: formatStatusButtonLabel(`${formatTelegramCommandEmojiPrefix("model")}Model`, formatStatusModelLabel(activeModel) ?? "unknown"),
             callback_data: "menu:model",
         },
     ]);
     if (activeModel?.reasoning && !isVoiceReplyActive) {
         rows.push([
             {
-                text: formatStatusButtonLabel(`${formatTelegramCommandEmojiPrefix("thinking")}Thinking`, currentThinkingLevel),
+                text: formatStatusButtonLabel(`${formatTelegramCommandEmojiPrefix("thinking")}Thinking`, formatThinkingLevelLabel(currentThinkingLevel)),
                 callback_data: "menu:thinking",
             },
         ]);
@@ -90,18 +109,37 @@ export function buildTelegramStatusMenuRenderPayload(statusText, activeModel, cu
     // A card whose rows all match the row shape becomes a native table; anything
     // else keeps the HTML card instead of a half-parsed table.
     const card = splitTelegramStatusCard(statusText);
-    const statusBlocks = card
+    const summaryRows = card
+        ? card.rows.filter((row) => !card.detailRows.includes(row))
+        : [];
+    const statusBlocks = card && summaryRows.length > 0
         ? [
             ...(card.prelude
-                ? [{ type: "paragraph", text: card.prelude }]
+                ? [buildTelegramParagraphBlock(card.prelude)]
                 : []),
             buildTelegramTableBlock({
-                rows: card.rows.map((row) => [row.label, row.value]),
+                rows: summaryRows.map((row) => [row.label, row.value]),
                 header: false,
                 bordered: true,
                 striped: true,
                 compact: true,
             }),
+            ...(card.detailRows.length > 0
+                ? [
+                    buildTelegramDetailsBlock("📈 Usage", [
+                        buildTelegramTableBlock({
+                            rows: card.detailRows.map((row) => [
+                                row.label,
+                                row.value,
+                            ]),
+                            header: false,
+                            bordered: true,
+                            striped: true,
+                            compact: true,
+                        }),
+                    ]),
+                ]
+                : []),
         ]
         : undefined;
     return {

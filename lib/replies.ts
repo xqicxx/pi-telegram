@@ -791,6 +791,23 @@ export async function sendTelegramNativeMarkdownReply<TReplyMarkup = unknown>(
   );
 }
 
+/**
+ * Telegram refuses some rich edits outright: the message was not a rich
+ * message, or its content cannot be converted in place. Those are recoverable
+ * by republishing the card, unlike authority or rate-limit failures.
+ */
+function isTelegramRichEditConflict(error: unknown): boolean {
+  const status =
+    error && typeof error === "object" && "status" in error
+      ? (error as { status?: unknown }).status
+      : undefined;
+  if (status === 400) return true;
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /can't be edited|message is not modified|not a rich message|cannot edit/i.test(
+    message,
+  );
+}
+
 async function sendTelegramNativeRichMessage(
   chatId: number,
   richMessage: TelegramInputRichMessage,
@@ -985,16 +1002,37 @@ export function createTelegramRenderedMessageRuntime<TReplyMarkup>(
         target: options?.target && { ...options.target },
       };
       if (options.blocks?.length) {
-        await deps.editMessage(
-          {
-            chat_id: chatId,
-            message_id: messageId,
-            rich_message: { blocks: [...options.blocks] },
-            reply_markup: replyMarkup,
-          },
-          { assertAuthority: options.assertAuthority },
-        );
-        return;
+        const fields = options.target
+          ? getTelegramTargetThreadParams(options.target)
+          : {};
+        try {
+          await deps.editMessage(
+            {
+              chat_id: chatId,
+              message_id: messageId,
+              rich_message: { blocks: [...options.blocks] },
+              reply_markup: replyMarkup,
+              ...fields,
+            },
+            { assertAuthority: options.assertAuthority },
+          );
+          return;
+        } catch (error) {
+          // An HTML card that once owned this message slot cannot become rich,
+          // and a rich edit never falls back to HTML on its own. Replacing the
+          // expired card keeps the control usable instead of dead.
+          if (!isTelegramRichEditConflict(error)) throw error;
+          await deps.replyTransport.sendRenderedChunks(
+            chatId,
+            deps.renderTelegramMessage(text, { mode }),
+            {
+              replyMarkup,
+              target: options.target,
+              assertAuthority: options.assertAuthority,
+            },
+          );
+          return;
+        }
       }
       await deps.replyTransport.editRenderedMessage(
         chatId,

@@ -157,8 +157,6 @@ test("Status menu open, send, and update helpers apply status mode", async () =>
   };
   const stored: unknown[] = [];
   await openTelegramStatusMenu({
-    isIdle: () => true,
-    sendBusyMessage: async () => {},
     getModelMenuState: async () => state,
     buildStatusHtml: () => "<b>Status</b>",
     getActiveModel: () => reasoningModel,

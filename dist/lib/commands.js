@@ -684,18 +684,28 @@ export function createTelegramCommandTargetRuntime(deps) {
         },
     };
 }
-/** Pure intro: built-in controls with registered extension lines before the abort controls. */
+/**
+ * Pure intro: built-in controls, grouped by what they do, with registered
+ * extension lines kept directly after the run controls.
+ *
+ * Every line keeps the `emoji /command — description` shape, because Telegram
+ * turns that leading command text into a tappable command link.
+ */
 function formatTelegramAppMenuIntroHtml(extensionLines) {
     const line = (name, label) => `${formatTelegramCommandEmojiPrefix(name)}/${name} — ${label}`;
     return [
-        "<b>Pi Telegram</b>",
+        "<b>🟢 Pi Telegram</b>",
+        "<i>Your mobile operator surface for this Pi session.</i>",
         "",
+        "<b>Run</b>",
         line("start", "Open menu / Pair bridge"),
         line("compact", "Compact current session"),
         line("new", "Start a new session"),
         line("continue", "Queue continue prompt"),
         line("next", "Force next turn"),
         ...extensionLines,
+        "",
+        "<b>Stop</b>",
         line("abort", "Abort Pi"),
         line("stop", "Abort Pi & Clear queue"),
     ].join("\n");
@@ -704,9 +714,10 @@ export const TELEGRAM_APP_MENU_INTRO_HTML = formatTelegramAppMenuIntroHtml([]);
 function buildTelegramPromptTemplateMenuHtml(promptTemplates = []) {
     if (promptTemplates.length === 0)
         return "";
-    return promptTemplates
-        .map((template) => `🧩 /${escapeHtml(template.command)}`)
-        .join("\n");
+    return [
+        "<b>🧩 Prompt templates</b>",
+        ...promptTemplates.map((template) => `🧩 /${escapeHtml(template.command)}`),
+    ].join("\n");
 }
 function buildTelegramExtensionCommandMenuLines() {
     return getTelegramExtensionCommands()

@@ -3777,7 +3777,7 @@ for (const boundary of ["current", "source-response", "source-publication", "rec
         if (method === "createForumTopic") return response({ message_thread_id: 43, name: "Anchor" });
         if (method === "sendMessage") {
           const body = JSON.parse(String(init.body));
-          if (/Send a (?:new )?Thread name/.test(String(body.text))) {
+          if (/Send a (?:new )?name/.test(String(body.text))) {
             sends++; entered.resolve(); await responseGate.promise;
             return response({ message_id: boundary === "invalid-id" ? 0 : 99 });
           }
@@ -3937,7 +3937,7 @@ for (const boundary of ["current", "context", "canonical", "local", "follower", 
           if (testingInput) {
             resultSends++; if (boundary.endsWith("result-loss")) captured.session.set({ ...ctx });
           }
-          if (/Send a (?:new )?Thread name/.test(String(body.text))) {
+          if (/Send a (?:new )?name/.test(String(body.text))) {
             sends++;
             if (boundary === "context") captured.session.set({ ...ctx });
             if (boundary === "local") captured.store.upsert({ ...captured.store.list()[0], status: "offline" });
@@ -4120,7 +4120,7 @@ for (const fault of ["current", "source-held", "session-held", "expiry", "succes
         }
         if (method === "answerCallbackQuery") answers.push(payload.text);
         if (method === "sendMessage") {
-          if (selecting && /Send a (?:new )?Thread name/.test(String(payload.text))) {
+          if (selecting && /Send a (?:new )?name/.test(String(payload.text))) {
             requests.push(payload); await responseGate.promise; return response({ message_id: 99 });
           }
           if (payload.reply_markup) choosers.push(JSON.stringify(payload.reply_markup));

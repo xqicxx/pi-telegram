@@ -477,6 +477,12 @@ export declare function getTelegramStatusBarProcessingStatus(state: {
 export declare function buildTelegramStatusBarText(theme: TelegramStatusBarTheme, state: TelegramStatusBarState): string;
 export declare function buildTelegramBridgeStatusLines(state: TelegramBridgeStatusLineState, options?: TelegramBridgeStatusLineOptions): string[];
 /**
+ * Context load reads as a traffic light before it reads as a number: green is
+ * comfortable, yellow is worth a compaction soon, red means the next turn is
+ * likely to compact for the operator.
+ */
+export declare function formatTelegramContextLoadBadge(percent: number): string;
+/**
  * Parse the label/value rows back out of a status card. Returns undefined when a
  * row has a different shape, so callers keep the HTML card instead of rendering
  * a table the data does not support.
@@ -485,6 +491,15 @@ export interface TelegramStatusCardSplit {
     /** Non-row lines with tags stripped; empty for a rows-only card. */
     prelude: string;
     rows: Array<{
+        label: string;
+        value: string;
+    }>;
+    /**
+     * Rows the HTML card folded into an expandable quote (token, cache and cost
+     * telemetry). Rich delivery renders them as a collapsed details section so
+     * the card opens short and the numbers stay one tap away.
+     */
+    detailRows: Array<{
         label: string;
         value: string;
     }>;

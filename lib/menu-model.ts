@@ -7,6 +7,8 @@
 import type { TelegramInputRichBlock } from "./telegram-api.ts";
 import type { TelegramInlineKeyboardMarkup } from "./keyboard.ts";
 import {
+  formatModelDisplayId,
+  formatThinkingLevelLabel,
   getCanonicalModelId,
   type MenuModel,
   modelsMatch,
@@ -445,9 +447,9 @@ export function formatScopedModelButtonText<
   entry: ScopedTelegramModel<TModel>,
   currentModel: TModel | undefined,
 ): string {
-  let label = `${modelsMatch(entry.model, currentModel) ? "🟢 " : ""}${entry.model.provider}/${entry.model.id}`;
+  let label = `${modelsMatch(entry.model, currentModel) ? "🟢 " : ""}${formatModelDisplayId(entry.model)}`;
   if (entry.thinkingLevel) {
-    label += ` (${entry.thinkingLevel})`;
+    label += ` (${formatThinkingLevelLabel(entry.thinkingLevel)})`;
   }
   return truncateTelegramButtonLabel(label);
 }
@@ -1189,7 +1191,16 @@ function buildModelDetailMenuText(state: TelegramModelMenuState): string {
   const selection = getTelegramSelectedDetailModel(state);
   if (selection.kind !== "selected") return MODEL_DETAIL_MENU_TITLE;
   const model = selection.selection.model;
-  return `${MODEL_DETAIL_MENU_TITLE}\n${getCanonicalModelId(model)}`;
+  // The readable id leads; the canonical provider/id stays available because
+  // that is the identifier the operator may need to quote or compare.
+  return `${MODEL_DETAIL_MENU_TITLE} <b>${escapeMenuHtml(formatModelDisplayId(model))}</b>\n<b>Via:</b> <code>${escapeMenuHtml(getCanonicalModelId(model))}</code>`;
+}
+
+function escapeMenuHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 export function buildModelPageMenuReplyMarkup(

@@ -812,10 +812,6 @@ test("Menu helpers open status and model menus through runtime ports", async () 
   const model = { provider: "test", id: "alpha", reasoning: true };
   const statusState = createMenuState(0);
   await openTelegramStatusMenu({
-    isIdle: () => true,
-    sendBusyMessage: async () => {
-      events.push("unexpected:busy-status");
-    },
     getModelMenuState: async () => statusState,
     buildStatusHtml: () => "status-html",
     getActiveModel: () => model,
@@ -860,10 +856,6 @@ test("Menu helpers open status and model menus through runtime ports", async () 
 test("Menu helpers report model-menu busy and no-model paths", async () => {
   const events: string[] = [];
   await openTelegramStatusMenu({
-    isIdle: () => false,
-    sendBusyMessage: async () => {
-      events.push("unexpected:busy-status");
-    },
     getModelMenuState: async () => createMenuState(0),
     buildStatusHtml: () => "status",
     getActiveModel: () => undefined,
@@ -1580,7 +1572,10 @@ test("Menu helpers build pure render payloads before transport", () => {
   assert.equal(pagePayload.text, "<b>Choose a page:</b>");
   assert.equal(pagePayload.mode, "html");
   assert.equal(thinkingPayload.nextMode, "thinking");
-  assert.equal(thinkingPayload.text, "<b>🧠 Choose a thinking level:</b>");
+  assert.equal(
+    thinkingPayload.text,
+    "<b>🧠 Choose a thinking level:</b>\n<i>Higher levels reason longer. ▁ off → █ max.</i>",
+  );
   assert.equal(thinkingPayload.mode, "html");
   assert.equal(statusPayload.nextMode, "status");
   assert.equal(statusPayload.text, "<b>Status</b>");
@@ -1624,7 +1619,7 @@ test("Menu action runtime opens and updates interactive menu messages", async ()
   await runtime.sendStatusMessage(1, 2, "ctx");
   await runtime.openModelMenu(1, 2, "ctx");
   assert.equal(events[0], "edit:1:2:html:<b>🤖 Choose a model:</b>");
-  assert.equal(events[1], "edit:1:2:html:<b>🧠 Choose a thinking level:</b>");
+  assert.equal(events[1], "edit:1:2:html:<b>🧠 Choose a thinking level:</b>\n<i>Higher levels reason longer. ▁ off → █ max.</i>");
   assert.equal(events[2], "edit:1:2:html:<b>Status ctx</b>");
   assert.equal(events[3], "send:1:html:<b>Status ctx</b>");
   assert.equal(events[4], "store:99");
@@ -1762,7 +1757,7 @@ test("Menu helpers update and send interactive menu messages", async () => {
   assert.equal(sentStatusId, 99);
   assert.equal(sentModelId, 99);
   assert.equal(events[0], "edit:1:2:html:<b>🤖 Choose a model:</b>");
-  assert.equal(events[1], "edit:1:2:html:<b>🧠 Choose a thinking level:</b>");
+  assert.equal(events[1], "edit:1:2:html:<b>🧠 Choose a thinking level:</b>\n<i>Higher levels reason longer. ▁ off → █ max.</i>");
   assert.equal(events[2], "edit:1:2:html:<b>Status</b>");
   assert.equal(events[3], "send:1:html:<b>Status</b>");
   assert.equal(events[4], "send:1:html:<b>🤖 Choose a model:</b>");
@@ -1901,16 +1896,16 @@ test("Queue menu keeps main-menu navigation on top", async () => {
     [{ text: "⬆️ Main menu", callback_data: "menu:back" }],
     [{ text: "🔄 Refresh", callback_data: "queue:refresh:1" }],
   ]);
-  assert.equal(texts[0], "<b>⏳ Queue:</b>");
+  assert.equal(texts[0], "<b>⏳ Queue:</b> 1 turn · ⚡ 1");
   assert.equal(
     texts[2],
-    "<b>1.</b> 🕊\n<pre>[telegram] queued &lt;prompt&gt;\n\nfull body</pre>",
+    "<b>1.</b> 🕊\n<pre>[telegram] queued &lt;prompt&gt;\n\nfull body</pre>\n<i>⚡ Priority — runs before Normal work.</i>",
   );
   assert.equal(
     texts[3],
     "<b>1.</b>\n<pre>[telegram] queued &lt;prompt&gt;\n\nfull body</pre>",
   );
-  assert.equal(texts[4], "<b>⏳ Queue:</b>");
+  assert.equal(texts[4], "<b>⏳ Queue:</b> 1 turn · nothing will run");
   assert.equal(texts[5], "<b>⌛ Queue is empty</b>");
   assert.deepEqual(modes, ["html", "html", "html", "html", "html", "html"]);
 });
@@ -1967,10 +1962,15 @@ test("Queue item detail renders prompt as raw preformatted HTML", async () => {
     },
     "ctx",
   );
-  assert.match(texts[0] ?? "", /^<b>1\.<\/b>\n<pre>\[telegram\]/);
+  // A prompt this long must not push the Keep/Skip selectors off screen, so
+  // the body opens collapsed while still keeping its raw text and escaping.
+  assert.match(
+    texts[0] ?? "",
+    /^<b>1\.<\/b>\n<blockquote expandable><pre>\[telegram\]/,
+  );
   assert.match(texts[0] ?? "", /\/home\/user\/\.pi\/agent\/tmp\/telegram/);
   assert.match(texts[0] ?? "", /&amp;&lt;&gt;/);
-  assert.match(texts[0] ?? "", /… \[truncated\]<\/pre>$/);
+  assert.match(texts[0] ?? "", /… \[truncated\]<\/pre><\/blockquote>$/);
   assert.ok((texts[0] ?? "").length < 4096);
 });
 
@@ -2064,7 +2064,10 @@ test("Queue item Keep and Skip selectors share deferred-removal state", async ()
       : undefined,
     "👎",
   );
-  assert.equal(texts[0], "<s>1</s>. 👎\n<pre>[telegram] keep or skip</pre>");
+  assert.equal(
+    texts[0],
+    "<s>1</s>. 👎\n<pre>[telegram] keep or skip</pre>\n<i>⏭ Skipped — dropped when its turn comes.</i>",
+  );
   assert.deepEqual(markups[0]?.inline_keyboard[2], [
     { text: "⚫️ Keep", callback_data: "queue:skip-set:1:10:keep" },
     { text: "🔴 Skip", callback_data: "queue:skip-set:1:10:skip" },
@@ -2109,7 +2112,10 @@ test("Queue item Keep and Skip selectors share deferred-removal state", async ()
     undefined,
   );
   assert.equal(queuedItems[0]?.queueLane, "priority");
-  assert.equal(texts[2], "<b>1.</b> ⚡\n<pre>[telegram] keep or skip</pre>");
+  assert.equal(
+    texts[2],
+    "<b>1.</b> ⚡\n<pre>[telegram] keep or skip</pre>\n<i>⚡ Priority — runs before Normal work.</i>",
+  );
   assert.deepEqual(markups[2]?.inline_keyboard[1], [
     { text: "🟡 Priority", callback_data: "queue:prio-set:1:10:priority" },
     { text: "⚫️ Normal", callback_data: "queue:prio-set:1:10:normal" },
@@ -2254,6 +2260,131 @@ test("Queue menu discards the selected guest prompt by queue order and dismisses
   assert.equal(notices.at(-1), "Guest prompt skipped");
 });
 
+test("Queue map renders rows as a table and keeps mutations on the list", async () => {
+  const state = createMenuState(2);
+  const texts: string[] = [];
+  const markups: TelegramInlineKeyboardMarkup[] = [];
+  const blocks: unknown[] = [];
+  let queuedItems = [
+    {
+      kind: "prompt" as const,
+      chatId: 1,
+      replyToMessageId: 10,
+      queueOrder: 1,
+      queueLane: "priority" as const,
+      laneOrder: 1,
+      priorityEmoji: "🔥",
+      statusSummary: "hot fix",
+      sourceMessageIds: [10],
+      queuedAttachments: [],
+      content: [{ type: "text" as const, text: "hot fix" }],
+      historyText: "",
+    },
+    {
+      kind: "prompt" as const,
+      chatId: 1,
+      replyToMessageId: 11,
+      queueOrder: 2,
+      queueLane: "default" as const,
+      laneOrder: 2,
+      statusSummary: "background cleanup with a very long trailing description",
+      sourceMessageIds: [11],
+      queuedAttachments: [],
+      content: [{ type: "text" as const, text: "background cleanup" }],
+      historyText: "",
+    },
+  ];
+  const runtime = createTelegramQueueMenuRuntime<string>({
+    telegramQueueStore: {
+      getQueuedItems: () => queuedItems,
+      setQueuedItems: (items) => {
+        queuedItems = items as typeof queuedItems;
+      },
+      hasQueuedItems: () => queuedItems.length > 0,
+    },
+    queueMutationRuntime: {
+      append: () => {},
+      reorder: () => {},
+      clear: () => 0,
+      removeByMessageIds: () => 0,
+      applyReactionByMessageId: () => false,
+    },
+    sendInteractiveMessage: async (_chatId, text, _mode, replyMarkup) => {
+      texts.push(text);
+      markups.push(replyMarkup);
+      return 99;
+    },
+    editInteractiveMessage: async (
+      _chatId: number,
+      _messageId: number,
+      text: string,
+      _mode: "html",
+      replyMarkup: TelegramInlineKeyboardMarkup,
+      options?: { blocks?: readonly { type: string }[] },
+    ) => {
+      texts.push(text);
+      markups.push(replyMarkup);
+      if (options?.blocks) blocks.push(...options.blocks);
+    },
+    answerCallbackQuery: async () => {},
+    getModelMenuState: async () => state,
+    getStoredModelMenuState: () => state,
+    storeModelMenuState: () => {},
+    updateStatusMessage: async () => {},
+    updateStatus: () => {},
+  });
+
+  await runtime.openQueueMenu(1, 10, "ctx");
+  assert.equal(texts[0], "<b>⏳ Queue:</b> 2 turns · ⚡ 1");
+  assert.deepEqual(markups[0]?.inline_keyboard.at(-1), [
+    { text: "👁 Queue map", callback_data: "queue:map" },
+  ]);
+
+  assert.equal(
+    await runtime.handleCallbackQuery(
+      {
+        id: "map",
+        data: "queue:map",
+        message: { chat: { id: 1 }, message_id: 2 },
+      },
+      "ctx",
+    ),
+    true,
+  );
+  const table = blocks.find(
+    (block): block is { type: "table"; cells: Array<Array<{ text: string }>> } =>
+      typeof block === "object" &&
+      block !== null &&
+      (block as { type?: string }).type === "table",
+  );
+  assert.ok(table, "the map must render its rows as a table");
+  assert.deepEqual(
+    table.cells.map((row) => row.map((cell) => cell.text)),
+    [
+      ["#", "Lane", "State", "Turn"],
+      ["1", "⚡ 🔥", "keep", "hot fix"],
+      // Trimmed to 32 characters including the ellipsis: the map never wraps.
+      ["2", "·", "keep", "background cleanup with a very …"],
+    ],
+  );
+  // The map is inspection only: no mutation callbacks on its own row.
+  assert.deepEqual(markups.at(-1)?.inline_keyboard, [
+    [{ text: "⬆️ Back", callback_data: "queue:list" }],
+  ]);
+  assert.equal(
+    await runtime.handleCallbackQuery(
+      {
+        id: "back",
+        data: "queue:list",
+        message: { chat: { id: 1 }, message_id: 2 },
+      },
+      "ctx",
+    ),
+    true,
+  );
+  assert.equal(texts.at(-1), "<b>⏳ Queue:</b> 2 turns · ⚡ 1");
+});
+
 test("Queue refresh rotates empty queue title", async () => {
   const state = createMenuState(2);
   const texts: string[] = [];
@@ -2339,7 +2470,7 @@ test("Menu helpers build model, thinking, and status UI payloads", () => {
   assert.deepEqual(getModelMenuItems(state), state.scopedModels);
   assert.equal(
     formatScopedModelButtonText(state.scopedModels[0], modelA),
-    "🟢 openai/gpt-5 (high)",
+    "🟢 gpt-5 (▅ high)",
   );
   const modelMarkup = buildModelMenuReplyMarkup(state, modelA, 6);
   state.mode = "model-detail";
@@ -2370,7 +2501,10 @@ test("Menu helpers build model, thinking, and status UI payloads", () => {
     "model:open:0",
   );
   const thinkingText = buildThinkingMenuText();
-  assert.equal(thinkingText, "<b>🧠 Choose a thinking level:</b>");
+  assert.equal(
+    thinkingText,
+    "<b>🧠 Choose a thinking level:</b>\n<i>Higher levels reason longer. ▁ off → █ max.</i>",
+  );
   const thinkingMarkup = buildThinkingMenuReplyMarkup("medium");
   assert.equal(thinkingMarkup.inline_keyboard[0]?.[0]?.text, "⬆️ Main menu");
   assert.equal(
@@ -2378,16 +2512,16 @@ test("Menu helpers build model, thinking, and status UI payloads", () => {
     "menu:back",
   );
   assert.deepEqual(thinkingMarkup.inline_keyboard.slice(1), [
-    [{ text: "off", callback_data: "thinking:set:off" }],
+    [{ text: "▁ off", callback_data: "thinking:set:off" }],
     [
-      { text: "minimal", callback_data: "thinking:set:minimal" },
-      { text: "low", callback_data: "thinking:set:low" },
+      { text: "▂ minimal", callback_data: "thinking:set:minimal" },
+      { text: "▃ low", callback_data: "thinking:set:low" },
       { text: "🟢 medium", callback_data: "thinking:set:medium" },
     ],
     [
-      { text: "high", callback_data: "thinking:set:high" },
-      { text: "xhigh", callback_data: "thinking:set:xhigh" },
-      { text: "max", callback_data: "thinking:set:max" },
+      { text: "▅ high", callback_data: "thinking:set:high" },
+      { text: "▆ xhigh", callback_data: "thinking:set:xhigh" },
+      { text: "█ max", callback_data: "thinking:set:max" },
     ],
   ]);
   const statusMarkup = buildStatusReplyMarkup(modelA, "medium", 3);

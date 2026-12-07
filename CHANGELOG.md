@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- `Menu polish`: Model buttons and the status card show the collapsed model id, thinking levels carry height badges, the status table folds token/cache/cost telemetry into collapsed `Usage` details, context load reads green/amber/red, and cost drops fake precision. Status also opens while Pi is busy; mutating actions keep their own gate.
+- `Queue and command surfaces`: The queue list gains `👁 Queue map` (a Rich table of position, lane, state and preview), headings count turns and urgent work, and item details state what Keep/Skip and Priority will do at dispatch. `/start` groups commands under `Run`/Stop`, `/name` opens the reply box directly, and a stale HTML menu slot republishes instead of dying on its next rich edit.
 - `Markdown lists`: Bullets and numbered items now render as plain `•` and `1.` text instead of inline code chips, so lists stay readable on a phone screen.
 - `Headings`: `#`, `##` and `###` now render as three distinct levels (`bold+underline`, `bold`, `bold italic`) instead of identical bold text, all using tags the Bot API documents as supported.
 - `Long quotes`: A block quote longer than three lines becomes `<blockquote expandable>`, so it collapses until tapped instead of pushing the rest of the answer off screen.

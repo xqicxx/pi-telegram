@@ -611,28 +611,16 @@ export function createTelegramMenuActionRuntime<
         deps.isVoiceReplyActive?.(),
         deps.getPendingCancellationCount?.() ?? 0,
       ),
-    sendStatusMessage: (chatId, replyToMessageId, ctx, threadId, options) => {
+    sendStatusMessage: (chatId, _replyToMessageId, ctx, threadId, options) => {
       const delivery = createTelegramMenuDelivery(
         { chatId, threadId },
         options,
         deps,
       );
+      // Status stays readable during a running turn: it is the surface an
+      // operator opens to decide /abort, /next or /stop in the first place.
+      // Only work that mutates the active run keeps an idle gate.
       return openTelegramStatusMenu({
-        isIdle: () => deps.isIdle(ctx),
-        sendBusyMessage: async () => {
-          await deps.sendTextReply(
-            chatId,
-            replyToMessageId,
-            "<b>⏳ Cannot open status while Pi is busy. Send /abort, /next, or /stop.</b>",
-            {
-              target: { chatId, threadId },
-              parseMode: "HTML",
-              ...(delivery.assertAuthority
-                ? { assertAuthority: delivery.assertAuthority }
-                : {}),
-            },
-          );
-        },
         getModelMenuState: () => deps.getModelMenuState(chatId, ctx, threadId),
         buildStatusHtml: () => deps.buildStatusHtml(ctx),
         getActiveModel: () => deps.getActiveModel(ctx),
